@@ -32,6 +32,7 @@ export function generateInitialHistory(range = '1H') {
       soil: Number(soil.toFixed(1)),
       temp: Number(temp.toFixed(1)),
       hum: Number(hum.toFixed(1)),
+      distance: Number((14.5 + (Math.random() - 0.5) * 0.8).toFixed(1)),
     });
   }
   return data;

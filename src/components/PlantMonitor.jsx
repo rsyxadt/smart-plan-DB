@@ -1,8 +1,8 @@
 import { Sprout, Clock, CheckCircle2, AlertTriangle } from 'lucide-react';
 
-export default function PlantMonitor({ soil, threshold, lastWatering }) {
+export default function PlantMonitor({ soil, threshold, lastWatering, mode = 'AUTO' }) {
   const needsWater = soil < threshold;
-  const condition = needsWater ? 'Needs Water' : soil >= 75 ? 'Healthy' : 'Healthy';
+  const condition = needsWater ? 'Needs Water' : 'Healthy';
 
   return (
     <section className="bg-white border border-[#e2e7e2] rounded-xl p-5 grid grid-cols-1 md:grid-cols-3 gap-5 items-center">
@@ -56,8 +56,8 @@ export default function PlantMonitor({ soil, threshold, lastWatering }) {
           <p className="font-semibold text-[#162019] mt-1 tabular-nums">{lastWatering}</p>
         </div>
         <div>
-          <span className="text-[#5c6b61]">Growth Stage</span>
-          <p className="font-semibold text-[#162019] mt-1">Vegetative (Week 4)</p>
+          <span className="text-[#5c6b61]">Mode Kendali</span>
+          <p className="font-semibold text-[#162019] mt-1">{mode}</p>
         </div>
       </div>
     </section>

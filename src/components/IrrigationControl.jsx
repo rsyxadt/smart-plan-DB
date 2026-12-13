@@ -1,24 +1,26 @@
 import { useState } from 'react';
-import { Power, ShieldAlert } from 'lucide-react';
+import { Power, ShieldAlert, CheckCircle2, XCircle, Gauge } from 'lucide-react';
+import { CONFIG } from '../config';
 
 export default function IrrigationControl({
   pumpOn,
-  autoMode,
-  threshold,
-  durationSec,
+  mode,
+  setpoint,
+  ack,
+  disabled,
   onTogglePump,
-  onToggleMode,
-  onChangeThreshold,
-  onChangeDuration,
+  onSetMode,
+  onChangeSetpoint,
+  onSendRaw,
+  onSimulateDropout,
+  canSimulateDropout,
 }) {
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const isAuto = mode === 'AUTO';
 
   const handleManualClick = () => {
-    if (!pumpOn) {
-      setConfirmOpen(true);
-    } else {
-      onTogglePump(false);
-    }
+    if (!pumpOn) setConfirmOpen(true);
+    else onTogglePump(false);
   };
 
   return (
@@ -26,13 +28,11 @@ export default function IrrigationControl({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-semibold text-[#162019]">Irrigation Control</h2>
-          <p className="text-xs text-[#5c6b61]">
-            Relay &amp; water pump actuator control
-          </p>
+          <p className="text-xs text-[#5c6b61]">Kendali relay &amp; pompa air (GPIO 26)</p>
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-xs text-[#5c6b61]">Pump Status:</span>
+          <span className="text-xs text-[#5c6b61]">Pompa:</span>
           <span
             className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${
               pumpOn
@@ -45,73 +45,157 @@ export default function IrrigationControl({
         </div>
       </div>
 
+      {disabled && (
+        <p className="text-xs text-[#b45309] bg-[#fef9c3] border border-[#fde047] rounded-lg px-3 py-2">
+          Kontrol dinonaktifkan: ESP32 tidak terhubung. Perintah tidak akan sampai.
+        </p>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
+        {/* Mode */}
         <div className="p-3.5 rounded-lg border border-[#e2e7e2] bg-[#fafbfa] space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[#162019]">Operation Mode</span>
-            <button
-              type="button"
-              onClick={onToggleMode}
-              className={`px-2.5 py-1 rounded-md text-xs font-semibold border ${
-                autoMode
-                  ? 'bg-[#163a28] text-white border-[#163a28]'
-                  : 'bg-white text-[#162019] border-[#e2e7e2]'
-              }`}
-            >
-              {autoMode ? 'Automatic' : 'Manual'}
-            </button>
+            <span className="text-xs font-medium text-[#162019]">Mode Operasi</span>
+            <div className="inline-flex rounded-md border border-[#e2e7e2] overflow-hidden">
+              {['AUTO', 'MANUAL'].map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => onSetMode(m)}
+                  className={`px-2.5 py-1 text-xs font-semibold transition-colors ${
+                    mode === m ? 'bg-[#163a28] text-white' : 'bg-white text-[#162019] hover:bg-[#f1f4f1]'
+                  } ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
           </div>
           <p className="text-[11px] text-[#5c6b61]">
-            {autoMode
-              ? 'Pump activates automatically when soil moisture drops below threshold.'
-              : 'Pump is controlled manually from this dashboard.'}
+            {isAuto
+              ? `AUTO: pompa menyala bila tanah < ${setpoint.low}%, mati bila ≥ ${setpoint.high}%. Jeda minimum ${CONFIG.minOffSec} s, batas nyala ${CONFIG.pumpMaxRuntimeSec} s.`
+              : 'MANUAL: pompa hanya mengikuti perintah dari dashboard ini.'}
           </p>
         </div>
 
+        {/* Setpoint */}
         <div className="p-3.5 rounded-lg border border-[#e2e7e2] bg-[#fafbfa] space-y-2">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-medium text-[#162019]">Moisture Threshold</span>
-            <span className="font-semibold tabular-nums">{threshold}%</span>
+            <span className="font-medium text-[#162019]">Batas bawah (ON)</span>
+            <span className="font-semibold tabular-nums">{setpoint.low}%</span>
           </div>
           <input
             type="range"
             min="20"
-            max="65"
-            value={threshold}
-            onChange={(e) => onChangeThreshold(Number(e.target.value))}
-            className="w-full accent-[#163a28]"
+            max="50"
+            value={setpoint.low}
+            disabled={disabled}
+            onChange={(e) => onChangeSetpoint(Number(e.target.value), setpoint.high)}
+            className="w-full accent-[#163a28] disabled:opacity-50"
           />
           <div className="flex items-center justify-between text-xs pt-1">
-            <span className="font-medium text-[#162019]">Watering Duration</span>
-            <span className="font-semibold tabular-nums">{durationSec}s</span>
+            <span className="font-medium text-[#162019]">Batas atas (OFF)</span>
+            <span className="font-semibold tabular-nums">{setpoint.high}%</span>
           </div>
           <input
             type="range"
-            min="5"
-            max="30"
-            step="5"
-            value={durationSec}
-            onChange={(e) => onChangeDuration(Number(e.target.value))}
-            className="w-full accent-[#163a28]"
+            min="30"
+            max="80"
+            value={setpoint.high}
+            disabled={disabled}
+            onChange={(e) => onChangeSetpoint(setpoint.low, Number(e.target.value))}
+            className="w-full accent-[#163a28] disabled:opacity-50"
           />
         </div>
 
+        {/* Aktuator */}
         <div className="p-3.5 rounded-lg border border-[#e2e7e2] bg-[#fafbfa] flex flex-col justify-between gap-3">
-          <div className="text-xs text-[#5c6b61]">
-            Relay GPIO 26: <strong className="text-[#162019]">{pumpOn ? 'ACTIVE' : 'IDLE'}</strong>
+          <div className="text-xs text-[#5c6b61] space-y-1">
+            <div>
+              Relay GPIO 26: <strong className="text-[#162019]">{pumpOn ? 'ACTIVE' : 'IDLE'}</strong>
+            </div>
+            <div>
+              Buzzer GPIO 25: <strong className="text-[#162019]">{pumpOn ? 'OFF' : 'AUTO'}</strong>
+            </div>
           </div>
           <button
             type="button"
+            disabled={disabled}
             onClick={handleManualClick}
             className={`w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg text-xs font-semibold transition-colors ${
               pumpOn
                 ? 'bg-[#b91c1c] text-white hover:bg-[#991b1b]'
                 : 'bg-[#163a28] text-white hover:bg-[#1e4d35]'
-            }`}
+            } ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
           >
             <Power className="w-4 h-4" />
             <span>{pumpOn ? 'Stop Watering' : 'Manual Watering'}</span>
           </button>
+        </div>
+      </div>
+
+      {/* Bukti acknowledgment (rubrik Paket 4) */}
+      <div className="rounded-lg border border-[#e2e7e2] bg-[#fafbfa] p-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-medium text-[#162019] flex items-center gap-1.5">
+            <Gauge className="w-3.5 h-3.5 text-[#4d7c63]" /> Acknowledgment MCU
+          </span>
+          <span className="text-[11px] text-[#5c6b61] tabular-nums">
+            OK: {ack.ok} · Ditolak: {ack.error}
+          </span>
+        </div>
+        {ack.last ? (
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+            {ack.last.ok ? (
+              <CheckCircle2 className="w-4 h-4 text-[#163a28]" />
+            ) : (
+              <XCircle className="w-4 h-4 text-[#b91c1c]" />
+            )}
+            <code className="px-1.5 py-0.5 rounded bg-white border border-[#e2e7e2] text-[11px]">
+              {ack.last.cmd}
+            </code>
+            <span className={ack.last.ok ? 'text-[#163a28]' : 'text-[#b91c1c]'}>
+              {ack.last.ok ? 'ack_cmd' : `error_cmd: ${ack.last.message || 'ditolak'}`}
+            </span>
+            {ack.last.latency != null && (
+              <span className="text-[#5c6b61] tabular-nums">· {ack.last.latency} ms</span>
+            )}
+            <span className="text-[#93a399] tabular-nums">· {ack.last.at}</span>
+          </div>
+        ) : (
+          <p className="mt-2 text-[11px] text-[#5c6b61]">
+            Belum ada perintah terkirim. Setiap perintah dibalas MCU dengan ack_cmd atau error_cmd.
+          </p>
+        )}
+
+        {/* Tombol bukti pengujian — dipakai saat demo & lampiran laporan */}
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => onSendRaw('ACTUATORS?')}
+            className="px-2.5 py-1 rounded-md border border-[#e2e7e2] bg-white text-[11px] font-medium text-[#162019] hover:bg-[#f1f4f1] disabled:opacity-50"
+          >
+            Tanya status aktuator
+          </button>
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => onSendRaw('LAMPU=ON')}
+            className="px-2.5 py-1 rounded-md border border-[#fecaca] bg-white text-[11px] font-medium text-[#b91c1c] hover:bg-[#fef2f2] disabled:opacity-50"
+          >
+            Uji command invalid
+          </button>
+          {canSimulateDropout && (
+            <button
+              type="button"
+              onClick={onSimulateDropout}
+              className="px-2.5 py-1 rounded-md border border-[#fde047] bg-[#fef9c3] text-[11px] font-medium text-[#a16207] hover:bg-[#fef3c7]"
+            >
+              Simulasi link putus 12 s
+            </button>
+          )}
         </div>
       </div>
 
@@ -121,9 +205,10 @@ export default function IrrigationControl({
             <div className="flex items-start gap-3">
               <ShieldAlert className="w-5 h-5 text-[#b45309] shrink-0 mt-0.5" />
               <div>
-                <h3 className="text-sm font-semibold text-[#162019]">Confirm Manual Watering</h3>
+                <h3 className="text-sm font-semibold text-[#162019]">Konfirmasi Manual Watering</h3>
                 <p className="text-xs text-[#5c6b61] mt-1">
-                  This will energize Relay GPIO 26 and run the water pump for {durationSec} seconds.
+                  Relay GPIO 26 akan aktif dan pompa berjalan maksimum {CONFIG.pumpMaxRuntimeSec} detik.
+                  Mode berpindah ke MANUAL.
                 </p>
               </div>
             </div>
@@ -133,7 +218,7 @@ export default function IrrigationControl({
                 onClick={() => setConfirmOpen(false)}
                 className="px-3 py-1.5 rounded-lg border border-[#e2e7e2] text-xs font-medium text-[#5c6b61]"
               >
-                Cancel
+                Batal
               </button>
               <button
                 type="button"
@@ -143,7 +228,7 @@ export default function IrrigationControl({
                 }}
                 className="px-3 py-1.5 rounded-lg bg-[#163a28] text-white text-xs font-semibold"
               >
-                Activate Pump
+                Aktifkan Pompa
               </button>
             </div>
           </div>
