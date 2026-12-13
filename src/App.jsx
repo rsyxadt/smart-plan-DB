@@ -65,6 +65,7 @@ export default function App() {
   const simRef = useRef(null);
   const pendingRef = useRef(new Map());
   const pumpPrevRef = useRef(false);
+  const deviceFlagRef = useRef(null);
 
   const addLog = useCallback((message, type = 'info') => {
     setLogs((old) => [{ id: `${Date.now()}-${Math.random()}`, message, time: nowTime(), type }, ...old].slice(0, 60));
@@ -173,6 +174,16 @@ export default function App() {
         onStatus: (s) => setConn(s),
         onTelemetry: handleFrame,
         onAck: handleAck,
+        onDeviceStatus: (d) => {
+          const val = Boolean(d?.online);
+          if (deviceFlagRef.current !== val) {
+            deviceFlagRef.current = val;
+            addLog(
+              val ? 'ESP32 melaporkan online (retained status)' : 'ESP32 melaporkan offline (last will)',
+              val ? 'info' : 'warn'
+            );
+          }
+        },
         onLog: addLog,
       });
       mqttRef.current = service;
@@ -200,7 +211,11 @@ export default function App() {
   }, []);
 
   const stale = lastMsgAt > 0 && tick - lastMsgAt > CONFIG.staleMs;
-  const online = source === 'sim' ? !stale : conn.state === 'online' && !stale;
+  // Status perangkat ditentukan oleh kesegaran telemetry, bukan oleh status broker.
+  const online = source === 'sim' ? !stale : lastMsgAt > 0 && !stale;
+  const brokerOnline = source === 'sim' ? true : conn.state === 'online';
+  // Broker tersambung tetapi belum ada satu pun frame telemetry masuk.
+  const waiting = source === 'live' && brokerOnline && lastMsgAt === 0;
   const avgLatency = ack.latencies.length
     ? Math.round(ack.latencies.reduce((a, b) => a + b, 0) / ack.latencies.length)
     : null;
@@ -295,8 +310,10 @@ export default function App() {
         <Header
           online={online}
           stale={stale}
+          waiting={waiting}
           source={source}
           reconnects={conn.reconnects}
+          brokerOnline={brokerOnline}
           lastUpdated={lastMsgAt ? nowTime() : '—'}
           latencyMs={avgLatency}
           unreadAlerts={unreadAlerts}
@@ -313,6 +330,13 @@ export default function App() {
         />
 
         <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto space-y-5">
+          {waiting && (
+            <div className="bg-[#fef9c3] border border-[#fde047] text-[#a16207] text-xs font-medium px-4 py-2.5 rounded-lg">
+              Broker tersambung, menunggu telemetry pertama dari ESP32. Periksa topik di firmware
+              (<code className="font-mono">pens/wmlta/2124600097/smartplant/v2</code>), daya alat, dan kredensial Wi-Fi.
+            </div>
+          )}
+
           {stale && (
             <div className="bg-[#fef2f2] border border-[#fecaca] text-[#b91c1c] text-xs font-medium px-4 py-2.5 rounded-lg">
               Data basi: tidak ada telemetry lebih dari {CONFIG.staleMs / 1000} detik. Periksa daya ESP32, Wi-Fi, dan broker.

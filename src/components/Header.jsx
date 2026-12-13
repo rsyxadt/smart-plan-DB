@@ -3,8 +3,10 @@ import { Bell, Menu, Wifi, WifiOff, Timer, RefreshCw } from 'lucide-react';
 export default function Header({
   online,
   stale,
+  waiting,
   source,
   reconnects,
+  brokerOnline,
   lastUpdated,
   latencyMs,
   unreadAlerts,
@@ -12,7 +14,7 @@ export default function Header({
   onToggleMenu,
   onClearAlerts,
 }) {
-  const statusLabel = stale ? 'Data Basi' : online ? 'Online' : 'Offline';
+  const statusLabel = waiting ? 'Menunggu data' : stale ? 'Data Basi' : online ? 'Online' : 'Offline';
 
   return (
     <header className="bg-white border-b border-[#e2e7e2] px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4">
@@ -47,6 +49,19 @@ export default function Header({
           {source === 'live' ? 'Sumber: MQTT' : 'Sumber: Simulasi'}
         </button>
 
+        {source === 'live' && (
+          <div
+            className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${
+              brokerOnline
+                ? 'bg-[#f6f7f4] text-[#162019] border-[#e2e7e2]'
+                : 'bg-[#fef2f2] text-[#b91c1c] border-[#fecaca]'
+            }`}
+            title="Status koneksi browser ke broker MQTT"
+          >
+            <span>Broker {brokerOnline ? 'OK' : 'terputus'}</span>
+          </div>
+        )}
+
         {latencyMs != null && (
           <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border bg-[#f6f7f4] text-[#162019] border-[#e2e7e2]">
             <Timer className="w-3.5 h-3.5 text-[#4d7c63]" />
@@ -68,7 +83,7 @@ export default function Header({
 
         <div
           className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${
-            stale
+            waiting || stale
               ? 'bg-[#fef9c3] text-[#a16207] border-[#fde047]'
               : online
               ? 'bg-[#eef6f0] text-[#163a28] border-[#cde3d3]'

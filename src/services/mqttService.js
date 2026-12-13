@@ -7,7 +7,7 @@ import { CONFIG } from '../config';
  * - publish: control (JSON { cmd, ts })
  * - melaporkan status koneksi + jumlah reconnect ke UI
  */
-export function createMqttService({ onStatus, onTelemetry, onAck, onLog }) {
+export function createMqttService({ onStatus, onTelemetry, onAck, onDeviceStatus, onLog }) {
   const client = mqtt.connect(CONFIG.brokerUrl, {
     clientId: 'SmartPlantWeb-' + Math.random().toString(16).slice(2, 8),
     clean: true,
@@ -45,7 +45,7 @@ export function createMqttService({ onStatus, onTelemetry, onAck, onLog }) {
 
     if (topic === CONFIG.topics.telemetry) onTelemetry(data);
     else if (topic === CONFIG.topics.ack) onAck(data);
-    else if (topic === CONFIG.topics.status) onStatus({ state: data.online ? 'online' : 'offline', reconnects });
+    else if (topic === CONFIG.topics.status) onDeviceStatus?.(data);
   });
 
   return {
