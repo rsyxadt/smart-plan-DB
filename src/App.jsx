@@ -8,6 +8,7 @@ import IrrigationControl from './components/IrrigationControl';
 import SystemStatus from './components/SystemStatus';
 import RecentActivity from './components/RecentActivity';
 import DataLog from './components/DataLog';
+import MountCalibration from './components/MountCalibration';
 import { CONFIG, isSimulationDefault } from './config';
 import { createMqttService } from './services/mqttService';
 import { createSimEngine } from './services/simEngine';
@@ -40,11 +41,20 @@ const emptyFrame = {
 
 // Tinggi tanaman dari bacaan HC-SR04. Sensor dipasang di atas pot menghadap ke
 // bawah, jadi tinggi = jarak pemasangan - jarak terukur. Bila sensor dipasang
-// di dasar pot menghadap ke atas, plantMountCm = 0 dan jarak = tinggi.
-const toPlantHeight = (distanceCm) => {
+// di dasar pot menghadap ke atas, mount = 0 dan jarak terukur = tinggi.
+// Nilai mount bisa diubah dari tab Settings tanpa rebuild, karena tinggi tiang
+// baru diketahui setelah rangkaian alat selesai dirakit.
+const MOUNT_KEY = 'smartplant.plantMountCm';
+
+const readMountCm = () => {
+  const raw = Number(window.localStorage.getItem(MOUNT_KEY));
+  return Number.isFinite(raw) && raw >= 0 ? raw : CONFIG.plantMountCm;
+};
+
+const toPlantHeight = (distanceCm, mountCm) => {
   const d = Number(distanceCm);
   if (!Number.isFinite(d) || d < 0) return 0;
-  return CONFIG.plantMountCm > 0 ? Math.max(0, CONFIG.plantMountCm - d) : d;
+  return mountCm > 0 ? Math.max(0, mountCm - d) : d;
 };
 
 export default function App() {
@@ -63,6 +73,7 @@ export default function App() {
   const [lastMsgAt, setLastMsgAt] = useState(0);
   const [tick, setTick] = useState(() => Date.now());
   const [lastWatering, setLastWatering] = useState('—');
+  const [mountCm, setMountCm] = useState(readMountCm);
 
   const [ack, setAck] = useState({ last: null, ok: 0, error: 0, latencies: [] });
   const [logs, setLogs] = useState([]);
@@ -121,7 +132,6 @@ export default function App() {
           temp: next.temp_c,
           hum: next.hum_pct,
           distance: next.distance_cm,
-          height: toPlantHeight(next.distance_cm),
         },
       ]);
 
@@ -137,7 +147,6 @@ export default function App() {
             temp_c: next.temp_c,
             hum_pct: next.hum_pct,
             distance_cm: next.distance_cm,
-            height_cm: toPlantHeight(next.distance_cm),
             pump: next.pump ? 1 : 0,
             buzzer: next.buzzer ? 1 : 0,
             mode: next.mode,
@@ -284,7 +293,7 @@ export default function App() {
   };
 
   const handleExportCsv = () => {
-    const rows = logRows;
+    const rows = logRowsView;
     if (!rows.length) {
       showToast('Belum ada data untuk diekspor');
       return;
@@ -306,20 +315,40 @@ export default function App() {
     showToast('Recent activity dibersihkan');
   };
 
+  // Tinggi tiang sensor baru diketahui setelah alat dirakit, jadi nilainya
+  // disimpan di browser dan bisa diubah kapan saja tanpa build ulang.
+  const handleMountChange = (value) => {
+    const v = Math.max(0, Math.min(300, Number(value) || 0));
+    setMountCm(v);
+    window.localStorage.setItem(MOUNT_KEY, String(v));
+  };
+
   const current = {
     soil: frame.soil_pct,
     temp: frame.temp_c,
     hum: frame.hum_pct,
     distance: frame.distance_cm,
-    height: toPlantHeight(frame.distance_cm),
+    height: toPlantHeight(frame.distance_cm, mountCm),
   };
   const prev = {
     soil: prevFrame.soil_pct,
     temp: prevFrame.temp_c,
     hum: prevFrame.hum_pct,
     distance: prevFrame.distance_cm,
-    height: toPlantHeight(prevFrame.distance_cm),
+    height: toPlantHeight(prevFrame.distance_cm, mountCm),
   };
+
+  // Tinggi diturunkan saat render, bukan disimpan per frame: mengubah tinggi
+  // tiang di Settings langsung memperbaiki seluruh grafik dan tabel, tanpa
+  // menunggu 60 frame baru masuk.
+  const chartHistory = history.map((p) => ({
+    ...p,
+    height: toPlantHeight(p.distance, mountCm),
+  }));
+  const logRowsView = logRows.map((r) => ({
+    ...r,
+    height_cm: toPlantHeight(r.distance_cm, mountCm),
+  }));
 
   // Kesehatan sensor diturunkan dari isi telemetry, bukan dari asumsi.
   // Firmware mengirim temp/hum = 0 bila AHT10 gagal, dan distance = -1 bila
@@ -387,7 +416,7 @@ export default function App() {
           )}
 
           {(activeTab === 'dashboard' || activeTab === 'history' || activeTab === 'sensors') && (
-            <SensorCharts history={history} range={range} onRangeChange={setRange} />
+            <SensorCharts history={chartHistory} range={range} onRangeChange={setRange} />
           )}
 
           {(activeTab === 'dashboard' || activeTab === 'irrigation') && (
@@ -407,10 +436,18 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'history' && <DataLog rows={logRows} onExport={handleExportCsv} />}
+          {activeTab === 'history' && <DataLog rows={logRowsView} onExport={handleExportCsv} />}
 
           {(activeTab === 'dashboard' || activeTab === 'settings') && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              {activeTab === 'settings' && (
+                <MountCalibration
+                  mountCm={mountCm}
+                  distanceCm={current.distance}
+                  heightCm={current.height}
+                  onChange={handleMountChange}
+                />
+              )}
               <SystemStatus
                 online={online}
                 stale={stale}

@@ -33,7 +33,9 @@ export const CONFIG = {
   // plantMountCm - distance_cm. Isi dengan jarak sensor ke DASAR pot dalam cm.
   // Bila sensor justru dipasang di dasar pot menghadap ke atas, set 0 supaya
   // jarak terukur langsung dipakai sebagai tinggi.
-  plantMountCm: 30,
+  // Nilai ini hanya default: bisa diubah dari tab Settings tanpa build ulang,
+  // karena tinggi tiang baru ditentukan saat alat dirakit.
+  plantMountCm: 25,
 
   // Jeda sebelum setpoint dikirim ke ESP32 setelah slider berhenti digeser.
   // Tanpa jeda, satu kali geser mengirim puluhan perintah dan nilai di layar
