@@ -450,7 +450,7 @@ export default function App() {
               {activeTab === 'settings' && (
                 <MountCalibration
                   mountCm={mountCm}
-                  distanceCm={current.distance}
+                  distanceCm={lastMsgAt > 0 ? current.distance : NaN}
                   heightCm={current.height}
                   onChange={handleMountChange}
                 />
