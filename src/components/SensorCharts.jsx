@@ -70,9 +70,9 @@ export default function SensorCharts({ history, range, onRangeChange }) {
         <ChartPanel title="Temperature" data={history} dataKey="temp" unit="°C" color="#b45309" />
         <ChartPanel title="Air Humidity" data={history} dataKey="hum" unit="%" color="#4d7c63" />
         <ChartPanel
-          title="Jarak Sensor–Permukaan (HC-SR04)"
+          title="Tinggi Tanaman (HC-SR04)"
           data={history}
-          dataKey="distance"
+          dataKey="height"
           unit="cm"
           color="#0284c7"
         />

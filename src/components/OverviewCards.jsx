@@ -1,13 +1,27 @@
-import { Droplets, Thermometer, Wind, Ruler, ArrowUpRight, ArrowDownRight } from 'lucide-react';
+import { Droplets, Thermometer, Wind, Sprout, ArrowUpRight, ArrowDownRight } from 'lucide-react';
 
-export default function OverviewCards({ current, prev, threshold }) {
+const TONE = {
+  ok: 'bg-[#eef6f0] text-[#163a28] border-[#cde3d3]',
+  warn: 'bg-[#fef9c3] text-[#a16207] border-[#fde047]',
+  wet: 'bg-[#eff6ff] text-[#1d4ed8] border-[#bfdbfe]',
+};
+
+export default function OverviewCards({ current, prev, threshold, high = 45 }) {
+  // Tiga keadaan, sama dengan yang dilaporkan firmware: di bawah batas bawah
+  // berarti kering, di atas batas atas berarti basah, di antaranya normal.
+  const soilStatus =
+    current.soil < threshold ? 'Kering' : current.soil >= high ? 'Basah' : 'Normal';
+  const soilTone =
+    current.soil < threshold ? 'warn' : current.soil >= high ? 'wet' : 'ok';
+
   const cards = [
     {
       label: 'Soil Moisture',
       value: current.soil,
       unit: '%',
       delta: Number((current.soil - prev.soil).toFixed(1)),
-      status: current.soil < threshold ? 'Warning' : 'Normal',
+      status: soilStatus,
+      tone: soilTone,
       icon: Droplets,
     },
     {
@@ -16,6 +30,7 @@ export default function OverviewCards({ current, prev, threshold }) {
       unit: '°C',
       delta: Number((current.temp - prev.temp).toFixed(1)),
       status: 'Normal',
+      tone: 'ok',
       icon: Thermometer,
     },
     {
@@ -24,15 +39,17 @@ export default function OverviewCards({ current, prev, threshold }) {
       unit: '%',
       delta: Number((current.hum - prev.hum).toFixed(1)),
       status: 'Normal',
+      tone: 'ok',
       icon: Wind,
     },
     {
-      label: 'Water Level / Distance',
-      value: current.distance,
+      label: 'Plant Height',
+      value: current.height,
       unit: 'cm',
-      delta: Number((current.distance - prev.distance).toFixed(1)),
+      delta: Number((current.height - prev.height).toFixed(1)),
       status: 'Normal',
-      icon: Ruler,
+      tone: 'ok',
+      icon: Sprout,
     },
   ];
 
@@ -40,7 +57,6 @@ export default function OverviewCards({ current, prev, threshold }) {
     <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
       {cards.map((c) => {
         const Icon = c.icon;
-        const isWarn = c.status === 'Warning';
         const isUp = c.delta >= 0;
 
         return (
@@ -61,9 +77,7 @@ export default function OverviewCards({ current, prev, threshold }) {
 
               <span
                 className={`text-[11px] font-medium px-2 py-0.5 rounded-full border ${
-                  isWarn
-                    ? 'bg-[#fef9c3] text-[#a16207] border-[#fde047]'
-                    : 'bg-[#eef6f0] text-[#163a28] border-[#cde3d3]'
+                  TONE[c.tone] ?? TONE.ok
                 }`}
               >
                 {c.status}

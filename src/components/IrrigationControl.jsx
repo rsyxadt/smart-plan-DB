@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Power, ShieldAlert, CheckCircle2, XCircle, Gauge } from 'lucide-react';
 import { CONFIG } from '../config';
 
 export default function IrrigationControl({
   pumpOn,
+  buzzerOn,
   mode,
   setpoint,
   ack,
@@ -17,6 +18,50 @@ export default function IrrigationControl({
 }) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const isAuto = mode === 'AUTO';
+
+  // --- Setpoint realtime -------------------------------------------------
+  // Slider digerakkan state lokal supaya angka mengikuti jari tanpa jeda.
+  // Perintah baru dikirim setelah geseran berhenti (debounce), lalu nilai
+  // disamakan lagi dengan laporan alat. Tanpa ini, satu kali geser mengirim
+  // puluhan perintah dan angka di layar tertinggal menunggu telemetry (2 s).
+  const [localSp, setLocalSp] = useState({ low: setpoint.low, high: setpoint.high });
+  const sendTimerRef = useRef(null);
+  const resyncTimerRef = useRef(null);
+  const dirtyRef = useRef(false);
+  const spRef = useRef(setpoint);
+
+  useEffect(() => {
+    spRef.current = { low: setpoint.low, high: setpoint.high };
+  }, [setpoint.low, setpoint.high]);
+
+  useEffect(() => {
+    if (dirtyRef.current) return;
+    setLocalSp({ low: setpoint.low, high: setpoint.high });
+  }, [setpoint.low, setpoint.high]);
+
+  useEffect(
+    () => () => {
+      clearTimeout(sendTimerRef.current);
+      clearTimeout(resyncTimerRef.current);
+    },
+    []
+  );
+
+  const queueSetpoint = (next) => {
+    dirtyRef.current = true;
+    setLocalSp(next);
+    clearTimeout(sendTimerRef.current);
+    clearTimeout(resyncTimerRef.current);
+    sendTimerRef.current = setTimeout(() => {
+      onChangeSetpoint(next.low, next.high);
+      // Setelah jeda aman, ambil lagi nilai dari alat: kalau perintah ditolak
+      // slider kembali ke angka sebenarnya.
+      resyncTimerRef.current = setTimeout(() => {
+        dirtyRef.current = false;
+        setLocalSp({ low: spRef.current.low, high: spRef.current.high });
+      }, 2500);
+    }, CONFIG.setpointDebounceMs);
+  };
 
   const handleManualClick = () => {
     if (!pumpOn) setConfirmOpen(true);
@@ -74,7 +119,7 @@ export default function IrrigationControl({
           </div>
           <p className="text-[11px] text-[#5c6b61]">
             {isAuto
-              ? `AUTO: pompa menyala bila tanah < ${setpoint.low}%, mati bila ≥ ${setpoint.high}%. Jeda minimum ${CONFIG.minOffSec} s, batas nyala ${CONFIG.pumpMaxRuntimeSec} s.`
+              ? `AUTO: pompa menyala bila tanah < ${localSp.low}%, mati bila ≥ ${localSp.high}%. Jeda minimum ${CONFIG.minOffSec} s, batas nyala ${CONFIG.pumpMaxRuntimeSec} s.`
               : 'MANUAL: pompa hanya mengikuti perintah dari dashboard ini.'}
           </p>
         </div>
@@ -83,30 +128,44 @@ export default function IrrigationControl({
         <div className="p-3.5 rounded-lg border border-[#e2e7e2] bg-[#fafbfa] space-y-2">
           <div className="flex items-center justify-between text-xs">
             <span className="font-medium text-[#162019]">Batas bawah (ON)</span>
-            <span className="font-semibold tabular-nums">{setpoint.low}%</span>
+            <span className="font-semibold tabular-nums">{localSp.low}%</span>
           </div>
           <input
             type="range"
             min="20"
             max="50"
-            value={setpoint.low}
+            value={localSp.low}
             disabled={disabled}
-            onChange={(e) => onChangeSetpoint(Number(e.target.value), setpoint.high)}
+            onChange={(e) =>
+              queueSetpoint({
+                low: Math.min(Number(e.target.value), localSp.high - 1),
+                high: localSp.high,
+              })
+            }
             className="w-full accent-[#163a28] disabled:opacity-50"
           />
           <div className="flex items-center justify-between text-xs pt-1">
             <span className="font-medium text-[#162019]">Batas atas (OFF)</span>
-            <span className="font-semibold tabular-nums">{setpoint.high}%</span>
+            <span className="font-semibold tabular-nums">{localSp.high}%</span>
           </div>
           <input
             type="range"
             min="30"
             max="80"
-            value={setpoint.high}
+            value={localSp.high}
             disabled={disabled}
-            onChange={(e) => onChangeSetpoint(setpoint.low, Number(e.target.value))}
+            onChange={(e) =>
+              queueSetpoint({
+                low: localSp.low,
+                high: Math.max(Number(e.target.value), localSp.low + 1),
+              })
+            }
             className="w-full accent-[#163a28] disabled:opacity-50"
           />
+          <p className="text-[11px] text-[#5c6b61] leading-snug pt-1">
+            Selisih {localSp.high - localSp.low}% adalah histeresis: pompa tidak
+            berkedip nyala-mati di satu angka.
+          </p>
         </div>
 
         {/* Aktuator */}
@@ -116,8 +175,17 @@ export default function IrrigationControl({
               Relay GPIO 26: <strong className="text-[#162019]">{pumpOn ? 'ACTIVE' : 'IDLE'}</strong>
             </div>
             <div>
-              Buzzer GPIO 25: <strong className="text-[#162019]">{pumpOn ? 'OFF' : 'AUTO'}</strong>
+              Buzzer GPIO 25:{' '}
+              <strong className={buzzerOn ? 'text-[#b45309]' : 'text-[#162019]'}>
+                {buzzerOn ? 'BUNYI' : 'DIAM'}
+              </strong>
             </div>
+            <p className="text-[11px] leading-snug pt-1">
+              Buzzer berbunyi saat tanah kering tetapi pompa tidak menyiram
+              (mode MANUAL atau masih dalam jeda {CONFIG.minOffSec} s), dan saat
+              proteksi aktif: pompa melewati {CONFIG.pumpMaxRuntimeSec} s atau
+              tanah tidak naik setelah disiram.
+            </p>
           </div>
           <button
             type="button"

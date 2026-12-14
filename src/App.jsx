@@ -38,6 +38,15 @@ const emptyFrame = {
   uptime_ms: 0,
 };
 
+// Tinggi tanaman dari bacaan HC-SR04. Sensor dipasang di atas pot menghadap ke
+// bawah, jadi tinggi = jarak pemasangan - jarak terukur. Bila sensor dipasang
+// di dasar pot menghadap ke atas, plantMountCm = 0 dan jarak = tinggi.
+const toPlantHeight = (distanceCm) => {
+  const d = Number(distanceCm);
+  if (!Number.isFinite(d) || d < 0) return 0;
+  return CONFIG.plantMountCm > 0 ? Math.max(0, CONFIG.plantMountCm - d) : d;
+};
+
 export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -106,7 +115,14 @@ export default function App() {
       const label = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
       setHistory((h) => [
         ...h.slice(-(CONFIG.historyPoints - 1)),
-        { time: label, soil: next.soil_pct, temp: next.temp_c, hum: next.hum_pct, distance: next.distance_cm },
+        {
+          time: label,
+          soil: next.soil_pct,
+          temp: next.temp_c,
+          hum: next.hum_pct,
+          distance: next.distance_cm,
+          height: toPlantHeight(next.distance_cm),
+        },
       ]);
 
       // Log CSV (dipakai untuk ekspor bukti pengujian)
@@ -121,6 +137,7 @@ export default function App() {
             temp_c: next.temp_c,
             hum_pct: next.hum_pct,
             distance_cm: next.distance_cm,
+            height_cm: toPlantHeight(next.distance_cm),
             pump: next.pump ? 1 : 0,
             buzzer: next.buzzer ? 1 : 0,
             mode: next.mode,
@@ -284,18 +301,31 @@ export default function App() {
     addLog(`CSV diekspor (${rows.length} baris)`, 'action');
   };
 
+  const handleClearLogs = () => {
+    setLogs([]);
+    showToast('Recent activity dibersihkan');
+  };
+
   const current = {
     soil: frame.soil_pct,
     temp: frame.temp_c,
     hum: frame.hum_pct,
     distance: frame.distance_cm,
+    height: toPlantHeight(frame.distance_cm),
   };
   const prev = {
     soil: prevFrame.soil_pct,
     temp: prevFrame.temp_c,
     hum: prevFrame.hum_pct,
     distance: prevFrame.distance_cm,
+    height: toPlantHeight(prevFrame.distance_cm),
   };
+
+  // Kesehatan sensor diturunkan dari isi telemetry, bukan dari asumsi.
+  // Firmware mengirim temp/hum = 0 bila AHT10 gagal, dan distance = -1 bila
+  // HC-SR04 tidak menerima pantulan.
+  const ahtOk = frame.temp_c !== 0 || frame.hum_pct !== 0;
+  const sr04Ok = frame.distance_cm >= 0;
 
   return (
     <div className="min-h-screen flex bg-[#f6f7f4]">
@@ -344,7 +374,7 @@ export default function App() {
           )}
 
           {(activeTab === 'dashboard' || activeTab === 'sensors') && (
-            <OverviewCards current={current} prev={prev} threshold={frame.sp_low} />
+            <OverviewCards current={current} prev={prev} threshold={frame.sp_low} high={frame.sp_high} />
           )}
 
           {(activeTab === 'dashboard' || activeTab === 'plant') && (
@@ -363,6 +393,7 @@ export default function App() {
           {(activeTab === 'dashboard' || activeTab === 'irrigation') && (
             <IrrigationControl
               pumpOn={frame.pump}
+              buzzerOn={frame.buzzer}
               mode={frame.mode}
               setpoint={{ low: frame.sp_low, high: frame.sp_high }}
               ack={ack}
@@ -394,8 +425,10 @@ export default function App() {
                 reconnects={conn.reconnects}
                 ackOk={ack.ok}
                 ackError={ack.error}
+                ahtOk={ahtOk}
+                sr04Ok={sr04Ok}
               />
-              <RecentActivity logs={logs} />
+              <RecentActivity logs={logs} onClear={handleClearLogs} />
             </div>
           )}
         </main>

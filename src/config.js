@@ -28,6 +28,18 @@ export const CONFIG = {
   pumpMaxRuntimeSec: 60,
   minOffSec: 10,
 
+  // HC-SR04 dipakai mengukur pertumbuhan tanaman, bukan level air.
+  // Sensor dipasang di atas pot menghadap ke bawah, jadi tinggi tanaman =
+  // plantMountCm - distance_cm. Isi dengan jarak sensor ke DASAR pot dalam cm.
+  // Bila sensor justru dipasang di dasar pot menghadap ke atas, set 0 supaya
+  // jarak terukur langsung dipakai sebagai tinggi.
+  plantMountCm: 30,
+
+  // Jeda sebelum setpoint dikirim ke ESP32 setelah slider berhenti digeser.
+  // Tanpa jeda, satu kali geser mengirim puluhan perintah dan nilai di layar
+  // tertinggal menunggu telemetry balik (2 s).
+  setpointDebounceMs: 200,
+
   // Batas baris log yang disimpan untuk ekspor CSV.
   maxLogRows: 2000,
 };

@@ -12,6 +12,8 @@ export default function SystemStatus({
   reconnects,
   ackOk,
   ackError,
+  ahtOk,
+  sr04Ok,
 }) {
   const fmtUptime = (ms) => {
     const s = Math.floor((ms || 0) / 1000);
@@ -40,8 +42,18 @@ export default function SystemStatus({
       status: soilWarning ? 'Warning' : 'Normal',
       ok: !soilWarning,
     },
-    { name: 'AHT10 (I2C 0x38)', status: 'Normal', ok: true },
-    { name: 'HC-SR04 (GPIO 5/18)', status: 'Normal', ok: true },
+    // Kesehatan sensor diambil dari isi telemetry: firmware mengirim temp/hum 0
+    // bila AHT10 gagal, dan distance -1 bila HC-SR04 tidak menerima pantulan.
+    {
+      name: 'AHT10 (I2C 0x38)',
+      status: !online ? '—' : ahtOk ? 'Normal' : 'Tidak terbaca',
+      ok: !online || ahtOk,
+    },
+    {
+      name: 'HC-SR04 (GPIO 5/18)',
+      status: !online ? '—' : sr04Ok ? 'Normal' : 'Tanpa pantulan',
+      ok: !online || sr04Ok,
+    },
     {
       name: 'Pompa (relay GPIO 26)',
       status: pumpOn ? 'Active' : 'Idle',

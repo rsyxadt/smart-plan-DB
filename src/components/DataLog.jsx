@@ -32,7 +32,7 @@ export default function DataLog({ rows, onExport }) {
               <th className="py-2 pr-3 font-medium">Soil %</th>
               <th className="py-2 pr-3 font-medium">Suhu °C</th>
               <th className="py-2 pr-3 font-medium">RH %</th>
-              <th className="py-2 pr-3 font-medium">Jarak cm</th>
+              <th className="py-2 pr-3 font-medium">Tinggi cm</th>
               <th className="py-2 pr-3 font-medium">Pompa</th>
               <th className="py-2 font-medium">Mode</th>
             </tr>
@@ -52,7 +52,7 @@ export default function DataLog({ rows, onExport }) {
                 <td className="py-1.5 pr-3">{r.soil_pct}</td>
                 <td className="py-1.5 pr-3">{r.temp_c}</td>
                 <td className="py-1.5 pr-3">{r.hum_pct}</td>
-                <td className="py-1.5 pr-3">{r.distance_cm}</td>
+                <td className="py-1.5 pr-3">{r.height_cm ?? r.distance_cm}</td>
                 <td className="py-1.5 pr-3">{r.pump ? 'ON' : 'OFF'}</td>
                 <td className="py-1.5">{r.mode}</td>
               </tr>
