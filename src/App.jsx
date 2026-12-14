@@ -58,7 +58,10 @@ const readMountCm = () => {
 const toPlantHeight = (distanceCm, mountCm) => {
   const d = Number(distanceCm);
   if (!Number.isFinite(d) || d < 0) return 0;
-  return mountCm > 0 ? Math.max(0, mountCm - d) : d;
+  const raw = mountCm > 0 ? Math.max(0, mountCm - d) : d;
+  // Dibulatkan ke 0,1 cm: tanpa ini, 25 − 13,1 tampil sebagai
+  // 11.899999999999999 di kartu dan CSV.
+  return Math.round(raw * 10) / 10;
 };
 
 export default function App() {
