@@ -47,8 +47,12 @@ const emptyFrame = {
 const MOUNT_KEY = 'smartplant.plantMountCm';
 
 const readMountCm = () => {
-  const raw = Number(window.localStorage.getItem(MOUNT_KEY));
-  return Number.isFinite(raw) && raw >= 0 ? raw : CONFIG.plantMountCm;
+  const raw = window.localStorage.getItem(MOUNT_KEY);
+  // Number(null) = 0, jadi nilai kosong harus ditangani lebih dulu — kalau
+  // tidak, dashboard baru selalu menganggap sensor dipasang di dasar pot.
+  if (raw === null || raw === '') return CONFIG.plantMountCm;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : CONFIG.plantMountCm;
 };
 
 const toPlantHeight = (distanceCm, mountCm) => {
